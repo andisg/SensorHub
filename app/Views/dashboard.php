@@ -171,6 +171,6 @@
 
 <script src="/assets/js/bootstrap.bundle.min.js?v=5.3.3"></script>
 <script src="/assets/js/chart.umd.min.js?v=4.4.7"></script>
-<script src="/assets/js/app.js?v=dashboard-3"></script>
+<script src="/assets/js/app.js?v=dashboard-5"></script>
 </body>
 </html>

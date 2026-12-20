@@ -127,6 +127,9 @@ body { min-height: 100vh; background: var(--hub-bg); color: var(--bs-body-color)
 .detail-chart-grid .chart-stage { height: 190px; }
 .detail-history-table-wrap { margin-top: 1rem; overflow: hidden; border: 1px solid var(--hub-border); border-radius: .7rem; }
 .detail-history-table-wrap > .eyebrow { margin: .75rem .8rem 0 !important; }
+.token-cli-note { display: grid; gap: .38rem; margin-top: 1rem; padding: .8rem; border: 1px solid var(--hub-border); border-radius: .7rem; font-size: .75rem; }
+.token-cli-note > span { color: var(--hub-muted); }
+.token-cli-note code { overflow-wrap: anywhere; color: var(--hub-green); font-size: .7rem; }
 @media (max-width: 991.98px) { .device-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } .device-search { grid-column: 1 / -1; } .add-device-button { justify-self: start; } }
 @media (max-width: 575.98px) { .device-toolbar { grid-template-columns: 1fr; } .device-search { grid-column: auto; } .detail-chart-grid { grid-template-columns: 1fr; } .detail-chart-wide { grid-column: auto; } .detail-history-heading { align-items: flex-start; flex-direction: column; } }
 @keyframes pulse { from { opacity: .45; } to { opacity: 1; } }

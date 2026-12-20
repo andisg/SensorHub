@@ -12,5 +12,6 @@ return [
     ['PATCH', '/api/v1/devices/{id}', 'DevicesController@update'],
     ['PATCH', '/api/v1/devices/{id}/status', 'DevicesController@setStatus'],
     ['GET', '/api/v1/measurements', 'MeasurementsController@index'],
+    ['POST', '/api/v1/measurements', 'MeasurementsController@ingest'],
     ['GET', '/api/v1/dashboard/summary', 'DashboardSummaryController@show'],
 ];

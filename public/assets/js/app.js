@@ -20,7 +20,9 @@
 
     function dateValue(value) {
         if (!value) return null;
-        const date = new Date(String(value).replace(' ', 'T'));
+        const raw = String(value).trim();
+        const normalized = /(?:Z|[+-]\d{2}:\d{2})$/i.test(raw) ? raw : `${raw.replace(' ', 'T')}Z`;
+        const date = new Date(normalized);
         return Number.isNaN(date.getTime()) ? null : date;
     }
 
@@ -335,9 +337,12 @@
             <div class="detail-field"><small>Tips</small><strong>${escapeHtml(device.device_type || '—')}</strong></div>
             <div class="detail-field"><small>Statuss</small><strong><span class="status-badge ${statusClass(device.status)}">${escapeHtml(statusLabel(device.status))}</span></strong></div>
             <div class="detail-field"><small>Lokācija</small><strong>${escapeHtml(device.location_name || 'Nav piešķirta')}</strong></div>
+            <div class="detail-field"><small>Ierīces API tokens</small><strong>${device.api_token_active ? 'Aktīvs' : 'Nav izveidots'}</strong></div>
+            <div class="detail-field"><small>Pēdējā datu saņemšana</small><strong>${device.last_data_received_at ? escapeHtml(formatDate(device.last_data_received_at)) : 'Nav saņemtu datu'}</strong></div>
             <div class="detail-field"><small>Pēdējais mērījums</small><strong>${measurement ? escapeHtml(formatDate(measurement.measured_at)) : 'Nav datu'}</strong></div>
             ${measurement ? `<div class="detail-field"><small>Temperatūra</small><strong>${measurement.temperature === null ? '—' : `${escapeHtml(measurement.temperature)} °C`}</strong></div><div class="detail-field"><small>Mitrums</small><strong>${measurement.humidity === null ? '—' : `${escapeHtml(measurement.humidity)} %`}</strong></div><div class="detail-field"><small>CO₂</small><strong>${measurement.co2 === null ? '—' : `${escapeHtml(measurement.co2)} ppm`}</strong></div><div class="detail-field"><small>TVOC</small><strong>${measurement.tvoc === null ? '—' : `${escapeHtml(measurement.tvoc)} ppb`}</strong></div>` : ''}
-            </div><p class="detail-description">${escapeHtml(device.description || 'Apraksts nav pievienots.')}</p>`;
+            </div><p class="detail-description">${escapeHtml(device.description || 'Apraksts nav pievienots.')}</p>
+            <div class="token-cli-note"><strong>Tokenu pārvaldība</strong><span>Pilno tokenu var apskatīt tikai vienu reizi. Tā izveidei vai anulēšanai izmanto servera CLI.</span><code>php bin/device-token.php issue ${escapeHtml(device.device_identifier)}</code><code>php bin/device-token.php revoke ${escapeHtml(device.device_identifier)}</code></div>`;
         bootstrap.Modal.getOrCreateInstance(byId('detailModal')).show();
         loadDeviceHistory(device.id);
     }

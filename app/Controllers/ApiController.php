@@ -62,10 +62,20 @@ abstract class ApiController
         return $value;
     }
 
-    protected function jsonBody(): array
+    protected function jsonBody(int $maxBytes = 16384): array
     {
+        $contentLength = $_SERVER['CONTENT_LENGTH'] ?? null;
+        if (is_string($contentLength) && ctype_digit($contentLength) && (int) $contentLength > $maxBytes) {
+            throw new ApiException(413, 'Request body is too large.');
+        }
+
+        $rawBody = file_get_contents('php://input');
+        if ($rawBody === false || strlen($rawBody) > $maxBytes) {
+            throw new ApiException(413, 'Request body is too large.');
+        }
+
         try {
-            $body = json_decode(file_get_contents('php://input') ?: '', true, 512, JSON_THROW_ON_ERROR);
+            $body = json_decode($rawBody, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             throw new ApiException(400, 'Request body must be valid JSON.');
         }
@@ -77,7 +87,7 @@ abstract class ApiController
         return $body;
     }
 
-    private function database(): PDO
+    protected function database(): PDO
     {
         $config = require dirname(__DIR__, 2) . '/config/database.php';
         return Connection::make($config);

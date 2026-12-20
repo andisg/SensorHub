@@ -12,6 +12,8 @@ final class Device
     {
         $sql = 'SELECT d.id, d.location_id, l.name AS location_name, d.name, d.device_type,
                        d.device_identifier, d.description, d.status, d.created_at, d.updated_at,
+                       (d.api_token_hash IS NOT NULL) AS api_token_active, d.api_token_created_at,
+                       d.last_data_received_at,
                        (SELECT m.measured_at FROM measurements m WHERE m.device_id = d.id
                         ORDER BY m.measured_at DESC, m.id DESC LIMIT 1) AS last_measured_at,
                        (SELECT m.temperature FROM measurements m WHERE m.device_id = d.id
@@ -64,6 +66,8 @@ final class Device
         $statement = $pdo->prepare(
             'SELECT d.id, d.location_id, l.name AS location_name, d.name, d.device_identifier,
                     d.device_type, d.description, d.status, d.created_at, d.updated_at,
+                    (d.api_token_hash IS NOT NULL) AS api_token_active, d.api_token_created_at,
+                    d.last_data_received_at,
                     (SELECT COUNT(*) FROM measurements m WHERE m.device_id = d.id) AS measurement_count,
                     (SELECT m.measured_at FROM measurements m WHERE m.device_id = d.id
                      ORDER BY m.measured_at DESC, m.id DESC LIMIT 1) AS last_measured_at,
@@ -102,6 +106,18 @@ final class Device
         $statement->execute();
 
         return $statement->fetchColumn() !== false;
+    }
+
+    public static function ingestionCredentials(PDO $pdo, string $identifier): ?array
+    {
+        $statement = $pdo->prepare(
+            'SELECT id, status, api_token_hash FROM devices WHERE device_identifier = :identifier LIMIT 1 FOR UPDATE'
+        );
+        $statement->bindValue(':identifier', $identifier, PDO::PARAM_STR);
+        $statement->execute();
+        $device = $statement->fetch();
+
+        return $device === false ? null : $device;
     }
 
     public static function create(PDO $pdo, array $data): int
