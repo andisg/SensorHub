@@ -1,0 +1,21 @@
+{
+  "name": "sensorhub/sensorhub",
+  "description": "IoT sensor inventory and measurement platform",
+  "type": "project",
+  "require": {
+    "php": ">=8.2",
+    "ext-pdo": "*",
+    "ext-pdo_mysql": "*"
+  },
+  "autoload": {
+    "psr-4": {
+      "SensorHub\\": "app/"
+    }
+  },
+  "scripts": {
+    "serve": "php -S 127.0.0.1:8000 -t public public/index.php"
+  },
+  "config": {
+    "sort-packages": true
+  }
+}

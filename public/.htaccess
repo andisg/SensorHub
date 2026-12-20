@@ -1,0 +1,9 @@
+Options -Indexes
+
+RewriteEngine On
+
+# Serve existing public files directly; route all other paths through PHP.
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteRule ^ - [L]
+
+RewriteRule ^ index.php [QSA,L]
