@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f4f7f5">
     <title>SensorHub — vadības panelis</title>
-    <link href="/assets/css/bootstrap.min.css" rel="stylesheet">
-    <link href="/assets/css/app.css" rel="stylesheet">
+    <link href="/assets/css/bootstrap.min.css?v=5.3.3" rel="stylesheet">
+    <link href="/assets/css/app.css?v=dashboard-1" rel="stylesheet">
 </head>
 <body>
 <div class="app-shell">
@@ -123,8 +123,8 @@
     </div></div>
 </div>
 
-<script src="/assets/js/bootstrap.bundle.min.js"></script>
-<script src="/assets/js/chart.umd.min.js"></script>
-<script src="/assets/js/app.js"></script>
+<script src="/assets/js/bootstrap.bundle.min.js?v=5.3.3"></script>
+<script src="/assets/js/chart.umd.min.js?v=4.4.7"></script>
+<script src="/assets/js/app.js?v=dashboard-1"></script>
 </body>
 </html>
