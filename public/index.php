@@ -34,14 +34,31 @@ try {
 }
 
 foreach ($routes as [$routeMethod, $routePath, $handler]) {
-    if ($method !== $routeMethod || $path !== $routePath) {
+    if ($method !== $routeMethod) {
+        continue;
+    }
+
+    $routeArguments = [];
+    $parts = preg_split('/(\{[A-Za-z][A-Za-z0-9_]*\})/', $routePath, -1, PREG_SPLIT_DELIM_CAPTURE);
+    $pattern = '#^';
+    foreach ($parts as $part) {
+        if (preg_match('/^\{([A-Za-z][A-Za-z0-9_]*)\}$/', $part, $parameter)) {
+            $routeArguments[] = $parameter[1];
+            $pattern .= '(?P<' . $parameter[1] . '>[1-9][0-9]*)';
+        } else {
+            $pattern .= preg_quote($part, '#');
+        }
+    }
+    $pattern .= '$#D';
+    if (!preg_match($pattern, $path, $matches)) {
         continue;
     }
 
     [$controllerName, $action] = explode('@', $handler, 2);
     $controllerClass = 'SensorHub\\Controllers\\' . $controllerName;
     try {
-        (new $controllerClass())->{$action}();
+        $arguments = array_map(static fn (string $name): int => (int) $matches[$name], $routeArguments);
+        (new $controllerClass())->{$action}(...$arguments);
     } catch (Throwable $exception) {
         error_log('SensorHub request failed (' . $exception::class . ').');
         http_response_code(500);

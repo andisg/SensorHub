@@ -3,7 +3,7 @@
 
     const api = '/api/v1';
     const palette = ['#08734b', '#447eb8', '#bd7733', '#8063b8', '#bf5573', '#4b8c91'];
-    const state = { summary: null, locations: [], devices: [], measurements: [], loading: false, charts: {} };
+    const state = { summary: null, locations: [], devices: [], measurements: [], loading: false, charts: {}, detailMeasurements: [], detailTotalCount: 0, detailDevice: null, statusTarget: null, editingDevice: null };
     const byId = (id) => document.getElementById(id);
 
     function escapeHtml(value) {
@@ -80,20 +80,110 @@
     }
 
     function renderDevices() {
-        const latest = latestMeasurementByDevice();
-        const rows = state.devices.map((device) => {
-            const measurement = latest.get(Number(device.id));
+        const search = byId('deviceSearch').value.trim().toLocaleLowerCase('lv');
+        const locationId = byId('locationFilter').value;
+        const type = byId('typeFilter').value;
+        const status = byId('statusFilter').value;
+        const devices = state.devices.filter((device) => (!search || `${device.name} ${device.device_identifier}`.toLocaleLowerCase('lv').includes(search))
+            && (locationId === 'all' || String(device.location_id) === locationId)
+            && (type === 'all' || device.device_type === type)
+            && (status === 'all' || String(device.status).toLowerCase() === status));
+        const rows = devices.map((device) => {
+            const measurement = device.last_measured_at ? { measured_at: device.last_measured_at, temperature: device.last_temperature, humidity: device.last_humidity, co2: device.last_co2, tvoc: device.last_tvoc } : null;
+            const latestText = measurement ? [measurement.temperature !== null ? `${escapeHtml(measurement.temperature)} °C` : '', measurement.humidity !== null ? `${escapeHtml(measurement.humidity)} %` : '', measurement.co2 !== null ? `${escapeHtml(measurement.co2)} CO₂` : '', measurement.tvoc !== null ? `${escapeHtml(measurement.tvoc)} TVOC` : '', formatDate(measurement.measured_at)].filter(Boolean).join(' · ') : 'Vēl nav mērījumu';
             return `<tr>
-                <td><span class="device-name">${escapeHtml(device.name)}</span><span class="device-id">ID ${escapeHtml(device.id)}</span></td>
+                <td><span class="device-name">${escapeHtml(device.name)}</span><span class="device-id">${escapeHtml(device.device_identifier)}</span></td>
                 <td>${escapeHtml(device.device_type || '—')}</td>
                 <td>${escapeHtml(device.location_name || 'Nav piešķirta')}</td>
-                <td>${measurement ? escapeHtml(formatDate(measurement.measured_at)) : 'Vēl nav mērījumu'}</td>
+                <td>${latestText}</td>
                 <td><span class="status-badge ${statusClass(device.status)}">${escapeHtml(statusLabel(device.status))}</span></td>
-                <td><button class="text-action" type="button" data-device-detail="${escapeHtml(device.id)}">Detaļas</button></td>
+                <td><div class="device-actions"><button class="text-action" type="button" data-device-detail="${escapeHtml(device.id)}">Detaļas</button><button class="text-action" type="button" data-device-edit="${escapeHtml(device.id)}">Labot</button><button class="text-action" type="button" data-device-status="${escapeHtml(device.id)}">${device.status === 'active' ? 'Deaktivizēt' : 'Aktivizēt'}</button></div></td>
             </tr>`;
         }).join('');
 
-        byId('devicesTable').innerHTML = rows || '<tr><td colspan="6" class="table-placeholder">Ierīces nav reģistrētas.</td></tr>';
+        byId('devicesTable').innerHTML = rows || '<tr><td colspan="6" class="table-placeholder">Filtram atbilstošu ierīču nav.</td></tr>';
+        byId('deviceCount').textContent = `${devices.length} no ${state.devices.length} ierīcēm`;
+    }
+
+    function populateDeviceSelects() {
+        const locationOptions = state.locations.map((location) => `<option value="${escapeHtml(location.id)}">${escapeHtml(location.name)}</option>`).join('');
+        byId('locationFilter').innerHTML = '<option value="all">Visas lokācijas</option>' + locationOptions;
+        byId('deviceLocation').innerHTML = '<option value="">Nav piešķirta</option>' + locationOptions;
+        const types = [...new Set(state.devices.map((device) => device.device_type).filter(Boolean))].sort();
+        byId('typeFilter').innerHTML = '<option value="all">Visi tipi</option>' + types.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('');
+    }
+
+    function setDeviceFormError(message) {
+        const element = byId('deviceFormError');
+        element.textContent = message;
+        element.classList.toggle('d-none', !message);
+    }
+
+    function openDeviceForm(device = null) {
+        state.editingDevice = device;
+        byId('deviceForm').reset();
+        setDeviceFormError('');
+        byId('deviceFormTitle').textContent = device ? 'Labot ierīci' : 'Pievienot ierīci';
+        byId('deviceName').value = device?.name ?? '';
+        byId('deviceIdentifier').value = device?.device_identifier ?? '';
+        byId('deviceIdentifier').readOnly = Boolean(device);
+        byId('deviceIdentifierHelp').textContent = device ? 'Identifikatoru pēc izveides mainīt nevar.' : 'Pēc saglabāšanas identifikatoru nevarēs mainīt.';
+        byId('deviceType').value = device?.device_type ?? '';
+        byId('deviceLocation').value = device?.location_id ? String(device.location_id) : '';
+        byId('deviceDescription').value = device?.description ?? '';
+        bootstrap.Modal.getOrCreateInstance(byId('deviceFormModal')).show();
+    }
+
+    async function saveDevice(event) {
+        event.preventDefault();
+        if (!byId('deviceForm').reportValidity()) return;
+        const editing = state.editingDevice;
+        const body = { name: byId('deviceName').value.trim(), device_type: byId('deviceType').value.trim(), location_id: byId('deviceLocation').value || null, description: byId('deviceDescription').value.trim() || null };
+        if (!editing) body.device_identifier = byId('deviceIdentifier').value.trim();
+        const button = byId('deviceFormSubmit');
+        button.disabled = true;
+        try {
+            const response = await fetch(`${api}/devices${editing ? `/${editing.id}` : ''}`, { method: editing ? 'PATCH' : 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(response.status === 409 ? 'Šis identifikators jau tiek izmantots.' : payload.error ?? `HTTP ${response.status}`);
+            bootstrap.Modal.getInstance(byId('deviceFormModal')).hide();
+            showDeviceMessage(editing ? 'Ierīce saglabāta.' : 'Ierīce pievienota.');
+            await refreshDashboard();
+        } catch (error) { setDeviceFormError(error.message || 'Saglabāšana neizdevās.'); }
+        finally { button.disabled = false; }
+    }
+
+    function showDeviceMessage(message) {
+        const element = byId('deviceListMessage');
+        element.textContent = message;
+        element.classList.remove('d-none');
+        window.setTimeout(() => element.classList.add('d-none'), 5000);
+    }
+
+    function openStatusConfirmation(device) {
+        state.statusTarget = device;
+        const active = device.status === 'active';
+        byId('deviceStatusTitle').textContent = active ? 'Deaktivizēt ierīci?' : 'Aktivizēt ierīci?';
+        byId('deviceStatusMessage').textContent = active ? 'Ierīce tiks deaktivizēta. Tās mērījumu vēsture paliks saglabāta.' : 'Ierīce tiks aktivizēta.';
+        byId('confirmDeviceStatus').textContent = active ? 'Deaktivizēt' : 'Aktivizēt';
+        byId('confirmDeviceStatus').className = `btn ${active ? 'btn-danger' : 'btn-primary'}`;
+        bootstrap.Modal.getOrCreateInstance(byId('deviceStatusModal')).show();
+    }
+
+    async function changeDeviceStatus() {
+        const device = state.statusTarget;
+        if (!device) return;
+        const button = byId('confirmDeviceStatus');
+        button.disabled = true;
+        try {
+            const response = await fetch(`${api}/devices/${device.id}/status`, { method: 'PATCH', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ status: device.status === 'active' ? 'inactive' : 'active' }) });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.error ?? `HTTP ${response.status}`);
+            bootstrap.Modal.getInstance(byId('deviceStatusModal')).hide();
+            showDeviceMessage('Ierīces statuss atjaunots; mērījumu vēsture saglabāta.');
+            await refreshDashboard();
+        } catch (error) { showDeviceMessage(error.message || 'Statusu neizdevās mainīt.'); }
+        finally { button.disabled = false; state.statusTarget = null; }
     }
 
     function renderLocations() {
@@ -232,6 +322,12 @@
     function showDeviceDetail(id) {
         const device = state.devices.find((item) => Number(item.id) === Number(id));
         if (!device) return;
+        state.detailDevice = device;
+        state.detailMeasurements = [];
+        byId('detailHistory').classList.remove('d-none');
+        byId('detailHistoryTable').innerHTML = '<tr><td colspan="5" class="table-placeholder">Ielādē mērījumu vēsturi…</td></tr>';
+        byId('detailMeasurementCount').textContent = '…';
+        byId('detailPeriodFilter').value = 'all';
         const measurement = latestMeasurementByDevice().get(Number(device.id));
         byId('detailModalEyebrow').textContent = 'IERĪCES PĀRSKATS';
         byId('detailModalTitle').textContent = device.name;
@@ -243,11 +339,48 @@
             ${measurement ? `<div class="detail-field"><small>Temperatūra</small><strong>${measurement.temperature === null ? '—' : `${escapeHtml(measurement.temperature)} °C`}</strong></div><div class="detail-field"><small>Mitrums</small><strong>${measurement.humidity === null ? '—' : `${escapeHtml(measurement.humidity)} %`}</strong></div><div class="detail-field"><small>CO₂</small><strong>${measurement.co2 === null ? '—' : `${escapeHtml(measurement.co2)} ppm`}</strong></div><div class="detail-field"><small>TVOC</small><strong>${measurement.tvoc === null ? '—' : `${escapeHtml(measurement.tvoc)} ppb`}</strong></div>` : ''}
             </div><p class="detail-description">${escapeHtml(device.description || 'Apraksts nav pievienots.')}</p>`;
         bootstrap.Modal.getOrCreateInstance(byId('detailModal')).show();
+        loadDeviceHistory(device.id);
+    }
+
+    function renderDeviceHistory() {
+        const range = byId('detailPeriodFilter').value;
+        const cutoff = range === 'all' ? null : Date.now() - Number(range);
+        const records = state.detailMeasurements.filter((row) => cutoff === null || (dateValue(row.measured_at)?.getTime() ?? 0) >= cutoff);
+        byId('detailMeasurementCount').textContent = range === 'all'
+            ? `${Number(state.detailTotalCount).toLocaleString('lv-LV')} ieraksti`
+            : `${records.length} periodā · ${Number(state.detailTotalCount).toLocaleString('lv-LV')} kopā`;
+        const point = (field, suffix, y = 'y') => records.filter((row) => row[field] !== null && row[field] !== undefined).map((row, index) => ({
+            label: suffix, data: records.filter((item) => item[field] !== null && item[field] !== undefined).map((item) => ({ x: dateValue(item.measured_at).getTime(), y: Number(item[field]) })).sort((a, b) => a.x - b.x),
+            borderColor: palette[index % palette.length], backgroundColor: palette[index % palette.length], borderWidth: 2, pointRadius: 2, tension: .25, yAxisID: y
+        })).slice(0, 1);
+        const draw = (canvas, empty, values, title, secondary = false) => drawChart(canvas, empty, values, title, secondary);
+        draw('detailTemperatureChart', 'detailTemperatureEmpty', point('temperature', 'Temperatūra'), 'Temperatūra (°C)');
+        draw('detailHumidityChart', 'detailHumidityEmpty', point('humidity', 'Mitrums'), 'Mitrums (%)');
+        draw('detailAirChart', 'detailAirEmpty', [...point('co2', 'CO₂ ppm'), ...point('tvoc', 'TVOC ppb', 'y1')], 'CO₂ (ppm)', 'TVOC (ppb)');
+        byId('detailHistoryTable').innerHTML = records.length ? records.slice(0, 100).map((row) => `<tr><td>${escapeHtml(formatDate(row.measured_at))}</td><td>${row.temperature === null ? '—' : escapeHtml(row.temperature)}</td><td>${row.humidity === null ? '—' : escapeHtml(row.humidity)}</td><td>${row.co2 === null ? '—' : escapeHtml(row.co2)}</td><td>${row.tvoc === null ? '—' : escapeHtml(row.tvoc)}</td></tr>`).join('') : '<tr><td colspan="5" class="table-placeholder">Šajā periodā mērījumu nav.</td></tr>';
+    }
+
+    async function loadDeviceHistory(id) {
+        try {
+            const [deviceResult, result] = await Promise.all([
+                getJson(`/devices/${encodeURIComponent(id)}`),
+                getJson(`/measurements?device_id=${encodeURIComponent(id)}&limit=1000`)
+            ]);
+            if (Number(state.detailDevice?.id) !== Number(id)) return;
+            state.detailDevice = deviceResult.data;
+            state.detailTotalCount = Number(deviceResult.data.measurement_count ?? result.data.length);
+            state.detailMeasurements = result.data;
+            renderDeviceHistory();
+        } catch (_) {
+            byId('detailMeasurementCount').textContent = 'Nav pieejams';
+            byId('detailHistoryTable').innerHTML = '<tr><td colspan="5" class="table-placeholder">Mērījumu vēsturi pašlaik nevar ielādēt.</td></tr>';
+        }
     }
 
     function showLocationDetail(id) {
         const location = state.locations.find((item) => Number(item.id) === Number(id));
         if (!location) return;
+        byId('detailHistory').classList.add('d-none');
         const devices = state.devices.filter((device) => Number(device.location_id) === Number(location.id));
         const latest = latestMeasurementByDevice();
         const activityDates = devices.map((device) => dateValue(latest.get(Number(device.id))?.measured_at)).filter(Boolean);
@@ -275,6 +408,7 @@
             state.locations = locations.data;
             state.devices = devices.data;
             state.measurements = measurements.data;
+            populateDeviceSelects();
             renderSummary();
             renderDeviceFilter();
             renderLocations();
@@ -311,6 +445,11 @@
 
     byId('deviceFilter').addEventListener('change', renderCharts);
     byId('periodFilter').addEventListener('change', renderCharts);
+    ['deviceSearch', 'locationFilter', 'typeFilter', 'statusFilter'].forEach((id) => byId(id).addEventListener(id === 'deviceSearch' ? 'input' : 'change', renderDevices));
+    byId('addDeviceButton').addEventListener('click', () => openDeviceForm());
+    byId('deviceForm').addEventListener('submit', saveDevice);
+    byId('confirmDeviceStatus').addEventListener('click', changeDeviceStatus);
+    byId('detailPeriodFilter').addEventListener('change', renderDeviceHistory);
     byId('refreshButton').addEventListener('click', refreshDashboard);
     byId('themeToggle').addEventListener('click', () => {
         applyTheme(document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark');
@@ -318,8 +457,12 @@
     document.addEventListener('click', (event) => {
         const deviceButton = event.target.closest('[data-device-detail]');
         const locationButton = event.target.closest('[data-location-detail]');
+        const editButton = event.target.closest('[data-device-edit]');
+        const statusButton = event.target.closest('[data-device-status]');
         if (deviceButton) showDeviceDetail(deviceButton.dataset.deviceDetail);
         if (locationButton) showLocationDetail(locationButton.dataset.locationDetail);
+        if (editButton) openDeviceForm(state.devices.find((device) => Number(device.id) === Number(editButton.dataset.deviceEdit)));
+        if (statusButton) openStatusConfirmation(state.devices.find((device) => Number(device.id) === Number(statusButton.dataset.deviceStatus)));
         const navLink = event.target.closest('.sidebar-nav .nav-link');
         if (navLink) {
             document.querySelectorAll('.sidebar-nav .nav-link').forEach((link) => link.classList.toggle('active', link === navLink));

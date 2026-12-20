@@ -9,13 +9,14 @@ use SensorHub\Database\Connection;
 use SensorHub\Services\ApiException;
 use SensorHub\Services\JsonResponse;
 use Throwable;
+use JsonException;
 
 abstract class ApiController
 {
-    protected function handle(callable $operation): void
+    protected function handle(callable $operation, int $successStatus = 200): void
     {
         try {
-            JsonResponse::send(['data' => $operation(fn (): PDO => $this->database())]);
+            JsonResponse::send(['data' => $operation(fn (): PDO => $this->database())], $successStatus);
         } catch (ApiException $exception) {
             JsonResponse::send(['error' => $exception->getMessage()], $exception->statusCode);
         } catch (Throwable $exception) {
@@ -41,6 +42,39 @@ abstract class ApiController
         }
 
         return $integer;
+    }
+
+    protected function stringParameter(string $name, int $maxLength): ?string
+    {
+        if (!array_key_exists($name, $_GET)) {
+            return null;
+        }
+
+        $value = $_GET[$name];
+        if (!is_string($value)) {
+            throw new ApiException(400, 'Invalid ' . $name . ' parameter.');
+        }
+        $value = trim($value);
+        if ($value === '' || strlen($value) > $maxLength) {
+            throw new ApiException(400, 'Invalid ' . $name . ' parameter.');
+        }
+
+        return $value;
+    }
+
+    protected function jsonBody(): array
+    {
+        try {
+            $body = json_decode(file_get_contents('php://input') ?: '', true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            throw new ApiException(400, 'Request body must be valid JSON.');
+        }
+
+        if (!is_array($body) || array_is_list($body)) {
+            throw new ApiException(400, 'Request body must be a JSON object.');
+        }
+
+        return $body;
     }
 
     private function database(): PDO
