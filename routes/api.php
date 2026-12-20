@@ -8,4 +8,5 @@ return [
     ['GET', '/api/v1/locations', 'LocationsController@index'],
     ['GET', '/api/v1/devices', 'DevicesController@index'],
     ['GET', '/api/v1/measurements', 'MeasurementsController@index'],
+    ['GET', '/api/v1/dashboard/summary', 'DashboardSummaryController@show'],
 ];
